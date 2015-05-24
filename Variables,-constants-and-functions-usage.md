@@ -1,11 +1,5 @@
 #### Updates
 
-* need more `let` in wurst version, drop extra parenthesis  (wurst)
-* place Common lib after Globals
-* rid of GroupAddGroup() thing in Jump_Periodic_Actions()
-* Uniform `h.SlowDownTime <= 0` check (not `==`)
-* h.SlowDownTime check before getting ball - can include in CanUnitGetBall() ?
-
 ### Functions
 
 * **IsFilterUnitHero**
@@ -25,26 +19,29 @@
 
 ### Class members
 
-* **h.SlowDownTime** (previously udg_HeroSlidingWait array)
+* **h.SlowDownTimer** (previously udg_HeroSlidingWait array)
 
-`int SlowDownTime = 0` in class Hero; this is the time when hero's move speed is greatly reduced after C or sliding
+`timer SlowDownTimer = null;` in class Hero; this is the time when hero's move speed is greatly reduced after C or sliding
 
-1. `if h.SlowDownTime == 0` **(?)** in Set_Ball_Owner() - final check before running Get_Ball()
-1. `if h.SlowDownTime == 0` in Players_Update_Speed(), the main check in group loop
-1. `h.SlowDownTime = 10` in C_Actions()
-1. `if h.IsInAir or h.SlowDownTime > 0` in V_Actions(), for ensuring that V jump can be performed
-1. `h.SlowDownTime -= 1` in Players_Update_Speed(), else-branch
+1. slowDown, stopSlowDown and dispossess methods in Hero class
+1. Hero.getByExpiredTimer() method
+1. `h.dispossess(0)` in Z_Actions(), X_Actions()
+1. `h.dispossess(1.0)` in C_Actions()
+1. `h.dispossess(0)` in Get_Ball(), in case Ball.Owner is not nil
+1. `if (!Per_001_Execution && h.SlowDownTimer == null)` **(?)** in Set_Ball_Owner() - final check before running Get_Ball()
+1. `if (h.IsInAir || h.SlowDownTimer != null)` in V_Actions(), for ensuring that V jump can be performed
 
 ***
 
-* **h.CantHoldBall** (previously udg_CantHoldBall array)
+* **h.CantHoldBallTimer** (previously udg_CantHoldBall array)
 
-`int CantHoldBall = 0` in class Hero, this is the time when hero can't get ball after being dispossessed or after kicking the ball
+`timer CantHoldBallTimer = null;` in class Hero, this is the time when hero can't get ball after being dispossessed or after kicking the ball
 
-1. `h.CantHoldBall = 15` in Get_Ball(), when Hero h is dispossessed
-1. `h.CantHoldBall = 10` in Shot_Common_Actions(), i.e. slow down the hero that just kicked the ball for 1 second
-1. `let b2 = h.CantHoldBall <= 0` in CanUnitGetBall(u), it is one of the requirements for getting ball
-1. `h.CantHoldBall = max(0, h.CantHoldBall-1)` in Players_Update_CantHoldBall_Value()
+1. disableInteraction, enableInteraction methods in class Hero
+1. Hero.getByExpiredTimer(), an auxiliary method to obtain Hero handle
+1. `h.disableInteraction(1.4);` in Get_Ball(), when Hero h is dispossessed
+1. `h.disableInteraction(CANT_HOLD_BALL_TIME);` in Z_Actions(), X_Actions() and C_Actions(), i.e. slow down the hero that just kicked the ball for 1 second
+1. `boolean b2 = h.CantHoldBallTimer == null;` in CanUnitGetBall(u), this is one of the requirements for getting ball
 
 ***
 
@@ -53,6 +50,18 @@
 `static int Tallness = 100` in class Hero
 
 1. `let b4 = (ball_h >= unit_h) and (ball_h <= unit_h + Hero.Tallness)` in CanUnitGetBall(), one of the checks
+
+* **h.IsInAir**
+
+`boolean IsInAir = false;` in class Hero
+
+1. `boolean b1 = h.IsInAir;` in CanUnitHeadBall(unit u)
+1. `if ( h.IsInAir ) {` in Jump_Periodic_Actions(), the main check
+1. `h.IsInAir = false;`, stopping vertical movement of hero
+1. `if (h.IsInAir) {`, V+Z branching in Z_Actions()
+1. `if (h.IsInAir || !h.isOwner())` in C_Actions()
+1. `if (h.IsInAir || h.SlowDownTimer != null)` in V_Actions()
+1. `h.IsInAir = true;` in V_Actions()
 
 ### Globals usage
 
@@ -97,16 +106,62 @@
 
 ***
 
-* **GROUND_HIT_FACTOR**
+### Ball-related
 
-`constant real GROUND_HIT_FACTOR = 50`
+* **Ball.CantInteractTimer** (formerly udg_BallImmuneTimer)
 
-1. `Ball.ReduceSpeedBy(GROUND_HIT_FACTOR)` in Vertical_Animations()
+`static timer CantInteractTimer = null;`
 
-***
+1. in `Ball.enableInteraction()`, `Ball.disableInteraction(real time)`
+1. `boolean b1 = Ball.CantInteractTimer == null;` one of the checks in CanUnitGetBall(u)
+1. `Ball.disableInteraction(0.7);` in Shot_Common_Actions()
 
-* **GROUND_FRICTION_FACTOR**
+* **Ball.DefaultHeight**
 
-`constant real GROUND_FRICTION_FACTOR = 10`
+`static real DefaultHeight  = 10.0;`
 
-1. `Ball.ReduceSpeedBy(GROUND_FRICTION_FACTOR)` in Ball_Periodic_Actions()
+1. `Ball.setHeight(Ball.DefaultHeight);` in `Ball.resetHeight()` method
+1. `Ball.setHeight( Ball.Owner.getHeight() + Ball.DefaultHeight );` in Ball_PlaceInFrontOfOwner()
+1. `boolean b2 = Ball.getHeight() <= Ball.DefaultHeight;` in Vertical_Animations() one of the checks for "Ball hits ground" event
+1. `Ball.resetHeight();` in Vertical_Animations(), when ball hits ground
+1. `Ball.resetHeight();` in C_Actions()
+
+* **Ball.MinimumSpeed**
+
+`static real MinimumSpeed   = 1.0;`
+
+1. `SetUnitMoveSpeed(BALL, RMaxBJ(Ball.MinimumSpeed, RMinBJ(speed, 522)));` in Ball.setSpeed() method
+1. `if ( v > Ball.MinimumSpeed ) {` in Flag_Move(), the check for relocating flag
+1. `if ( Ball.getSpeed() <= Ball.MinimumSpeed ) {` in Horizontal_Animations(), the check for stopping the ball
+
+* **Ball.Direction**
+
+`static real Direction = 0.0;`
+
+1. `Flag.setLoc( PolarProjectionBJ( Ball.getLoc(), dist, Ball.Direction) );` in Flag_Move()
+1. `location loc_ball_new = PolarProjectionBJ( Ball.getLoc(), 100, Ball.Direction);` in Horizontal_Animations()
+1. `Ball.Direction = Ball.Owner.getFacing();` in Z_Actions(), V+Z branch
+1. `Ball.Direction = AngleBetweenPoints( Ball.getLoc(), loc_target );` in X_Actions() and C_Actions()
+
+* **Ball.Owner**
+
+`static Hero Owner = 0;`
+
+1. `return GetOwningPlayer( Ball.Owner.getHandle() );` in `Ball.getOwner()` method
+1. `return this == Ball.Owner;` in `isOwner()` method of Hero class
+1. `Ball.Owner = 0;` in dispossess method of class Hero
+1. `if ( Ball.Owner != 0 ) {` check in Get_Ball(), actions for dispossessing the former owner
+1. `Ball.Owner = h;`, setting ball owner in Get_Ball()
+1. `boolean b3 = !h.isOwner();`, a check in CanUnitGetBall(u)
+1. `boolean b5 = IsUnitEnemy(u, Ball.getOwner());`, a check in CanUnitGetBall(u)
+1. `if ( Ball.Owner == 0 ) {` the main check in Ball_Periodic_Actions()
+1. `if ( !h.isOwner() )`, the check in Z_Actions(), X_Actions(), C_Actions(), V_Actions()
+1. Multiple uses throughout the map, such as for calling Hero class methods
+
+* **Ball.IsInAir**
+
+`static boolean IsInAir = false;`
+
+1. `if ( Ball.IsInAir )`, branching in Ball_Periodic_Actions(), before launching Vertical_Animations()
+1. `Ball.IsInAir = false;` in Vertical_Animations(), to stop vertical movement of the ball
+1. `Ball.IsInAir = true;` in Z_Actions(), X_Actions(), C_Actions()
