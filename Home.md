@@ -70,3 +70,22 @@ Welcome to the basic-soccer.zinc wiki!
 * `Slowdown time after C = 1.0 sec`
 * `Jump vertical speed with ball = 150`
 * `Jump vertical speed w/o ball = 200`
+
+##### Pitch size
+
+* -1888 < x < 1888
+* -352 < y < 1888
+* |x| = 3776
+* |y| = 2240
+* |x|/|y| ratio = 1.68
+
+##### Penalty area
+
+* |x| = 608
+* |y| = 1088
+* ratio = 1.79
+
+##### Goal size
+
+* |y| = 768
+* pen.area to goal |y| ratio = 1.42
